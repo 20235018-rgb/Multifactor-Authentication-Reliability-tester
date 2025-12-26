@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MFA Reliability Tester — HTML Demo</title>
+  <style>
+    :root { --bg:#0b0f17; --card:#121a27; --muted:#9fb0c3; --text:#eaf1ff; --line:#223149; --ok:#22c55e; --bad:#ef4444; --warn:#f59e0b; }
+    * { box-sizing:border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; }
+    body { margin:0; background:linear-gradient(180deg,#070a10, #0b0f17); color:var(--text); }
+    .wrap { max-width:1100px; margin:0 auto; padding:24px; }
+    h1 { margin:0 0 6px; font-size:22px; }
+    .sub { color:var(--muted); margin:0 0 18px; }
+    .grid { display:grid; grid-template-columns: 360px 1fr; gap:16px; }
+    .card { background:rgba(18,26,39,.92); border:1px solid var(--line); border-radius:16px; padding:16px; box-shadow:0 10px 30px rgba(0,0,0,.25); }
+    label { display:block; margin:12px 0 6px; color:var(--muted); font-size:13px; }
+    input[type="range"] { width:100%; }
+    select, button { width:100%; padding:10px 12px; border-radius:12px; border:1px solid var(--line); background:#0f1623; color:var(--text); }
+    button { background:linear-gradient(180deg,#1b2a44,#14223a); cursor:pointer; font-weight:600; margin-top:14px; }
+    button:hover { filter:brightness(1.05); }
+    .row { display:flex; gap:10px; margin-top:10px; }
+    .pill { flex:1; background:#0f1623; border:1px solid var(--line); border-radius:14px; padding:12px; }
+    .pill .k { color:var(--muted); font-size:12px; }
+    .pill .v { font-size:18px; margin-top:4px; font-weight:700; }
+    .pill.ok .v { color:var(--ok); }
+    .pill.bad .v { color:var(--bad); }
+    .pill.warn .v { color:var(--warn); }
+    .mini { display:flex; justify-content:space-between; color:var(--muted); font-size:12px; margin-top:6px; }
+    .charts { display:grid; grid-template-columns: 1fr 1fr; gap:16px; margin-top:16px; }
+    canvas { width:100%; height:220px; background:#0f1623; border:1px solid var(--line); border-radius:14px; }
+    table { width:100%; border-collapse:collapse; margin-top:14px; overflow:hidden; border-radius:14px; }
+    th, td { padding:10px 10px; border-bottom:1px solid #1d2a40; font-size:13px; }
+    th { text-align:left; color:var(--muted); font-weight:600; background:#0f1623; position:sticky; top:0; }
+    tbody tr:hover { background:rgba(255,255,255,.03); }
+    .tag { padding:3px 8px; border-radius:999px; border:1px solid var(--line); font-size:12px; color:var(--muted); }
+    .tag.ok { color: var(--ok); border-color: rgba(34,197,94,.35); }
+    .tag.bad { color: var(--bad); border-color: rgba(239,68,68,.35); }
+    .tag.warn { color: var(--warn); border-color: rgba(245,158,11,.35); }
+    .footer { margin-top:14px; color:var(--muted); font-size:12px; display:flex; gap:10px; flex-wrap:wrap; }
+    .footer a { color:#bcd1ff; text-decoration:none; border-bottom:1px dotted #bcd1ff55; }
+    .note { color:var(--muted); font-size:12px; margin-top:10px; line-height:1.4; }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <h1>🔐 MFA Reliability Tester — HTML Demo</h1>
+
+    <div class="grid">
+      <!-- Controls -->
+      <div class="card">
+        <label>Scenario preset</label>
+        <select id="preset">
+          <option value="normal">Normal</option>
+          <option value="bad">Bad Network</option>
+          <option value="verybad">Very Bad Network</option>
+        </select>
+
+        <label>Attempts: <span id="attemptsVal">200</span></label>
+        <input id="attempts" type="range" min="50" max="2000" step="50" value="200" />
+
+        <label>Legitimate attempts ratio: <span id="legitVal">0.95</span></label>
+        <input id="legit" type="range" min="0.50" max="1.00" step="0.01" value="0.95" />
+
+        <label>SMS delay rate: <span id="delayVal">0.20</span></label>
+        <input id="delay" type="range" min="0" max="0.60" step="0.01" value="0.20" />
+
+        <label>SMS failure rate: <span id="failVal">0.10</span></label>
+        <input id="fail" type="range" min="0" max="0.60" step="0.01" value="0.10" />
+
+        <label>Invalid OTP rate: <span id="invVal">0.05</span></label>
+        <input id="inv" type="range" min="0" max="0.30" step="0.01" value="0.05" />
+
+        <label>Recovery success (App): <span id="appVal">0.95</span></label>
+        <input id="app" type="range" min="0.50" max="1.00" step="0.01" value="0.95" />
+
+        <label>Recovery success (Backup codes): <span id="bakVal">0.85</span></label>
+        <input id="bak" type="range" min="0.50" max="1.00" step="0.01" value="0.85" />
+
+        <button id="runBtn">▶ Run Test</button>
+
+        <div class="note">
+          <b>What this tests:</b> reliability under failures (delay/failed/invalid OTP), recovery behavior, and basic risk signals (false reject/accept).
+        </div>
+      </div>
+
+      <!-- Results -->
+      <div class="card">
+        <div class="row">
+          <div class="pill ok">
+            <div class="k">Success Rate</div>
+            <div class="v" id="kpiSuccess">—</div>
+          </div>
+          <div class="pill warn">
+            <div class="k">False Rejection</div>
+            <div class="v" id="kpiFR">—</div>
+          </div>
+          <div class="pill bad">
+            <div class="k">False Acceptance</div>
+            <div class="v" id="kpiFA">—</div>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="pill">
+            <div class="k">Avg Authentication Time</div>
+            <div class="v" id="kpiTime">—</div>
+            <div class="mini"><span>simulated</span><span id="kpiAttempts">— attempts</span></div>
+          </div>
+          <div class="pill">
+            <div class="k">Recovery Effectiveness</div>
+            <div class="v" id="kpiRec">—</div>
+            <div class="mini"><span id="kpiRecAtt">— recovery attempts</span><span>simulated</span></div>
+          </div>
+        </div>
+
+        <div class="charts">
+          <div>
+            <div class="mini"><span>OTP Status Distribution</span><span class="tag">bar</span></div>
+            <canvas id="otpChart" width="600" height="260"></canvas>
+          </div>
+          <div>
+            <div class="mini"><span>Result Distribution</span><span class="tag">bar</span></div>
+            <canvas id="resChart" width="600" height="260"></canvas>
+          </div>
+        </div>
+
+        <div class="footer">
+          <button id="exportBtn" style="max-width:220px">⬇ Export Logs CSV</button>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Attempt</th>
+              <th>Type</th>
+              <th>Password</th>
+              <th>OTP</th>
+              <th>Recovery</th>
+              <th>Auth Time</th>
+              <th>Result</th>
+            </tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+<script>
+  // ---------- UI helpers ----------
+  const $ = (id) => document.getElementById(id);
+
+  function bindRange(id, outId, fmt=(v)=>v) {
+    const el = $(id);
+    const out = $(outId);
+    const sync = ()=> out.textContent = fmt(el.value);
+    el.addEventListener("input", sync);
+    sync();
+  }
+
+  bindRange("attempts","attemptsVal", v=>v);
+  bindRange("legit","legitVal", v=>(+v).toFixed(2));
+  bindRange("delay","delayVal", v=>(+v).toFixed(2));
+  bindRange("fail","failVal", v=>(+v).toFixed(2));
+  bindRange("inv","invVal", v=>(+v).toFixed(2));
+  bindRange("app","appVal", v=>(+v).toFixed(2));
+  bindRange("bak","bakVal", v=>(+v).toFixed(2));
+
+  // ---------- Presets ----------
+  const presets = {
+    normal:  { attempts:200, legit:0.95, delay:0.05, fail:0.02, inv:0.03, app:0.97, bak:0.90 },
+    bad:     { attempts:200, legit:0.95, delay:0.20, fail:0.10, inv:0.05, app:0.95, bak:0.85 },
+    verybad: { attempts:200, legit:0.95, delay:0.35, fail:0.20, inv:0.08, app:0.92, bak:0.80 }
+  };
+
+  $("preset").addEventListener("change", () => {
+    const p = presets[$("preset").value];
+    $("attempts").value = p.attempts; $("attempts").dispatchEvent(new Event("input"));
+    $("legit").value = p.legit; $("legit").dispatchEvent(new Event("input"));
+    $("delay").value = p.delay; $("delay").dispatchEvent(new Event("input"));
+    $("fail").value = p.fail; $("fail").dispatchEvent(new Event("input"));
+    $("inv").value = p.inv; $("inv").dispatchEvent(new Event("input"));
+    $("app").value = p.app; $("app").dispatchEvent(new Event("input"));
+    $("bak").value = p.bak; $("bak").dispatchEvent(new Event("input"));
+  });
+
+  // ---------- Simulation ----------
+  function rand() { return Math.random(); }
+  function uniform(a,b){ return a + (b-a)*rand(); }
+
+  function simulate(params) {
+    const logs = [];
+    const N = params.attempts;
+
+    for (let i=1;i<=N;i++){
+      const isLegit = rand() < params.legit;
+
+      const passwordOk = isLegit ? (rand() < 0.99) : (rand() < 0.20);
+      let otp = "failed";
+      let recovery = "none";
+      let result = "fail";
+      let authTime = 0;
+
+      if (passwordOk){
+        const r = rand();
+        if (r < params.fail) otp = "failed";
+        else if (r < params.fail + params.delay) otp = "timeout";
+        else if (r < params.fail + params.delay + params.inv) otp = "invalid";
+        else otp = "success";
+
+        if (otp === "success"){
+          result = "success";
+          authTime = uniform(1.0, 2.0);
+        } else {
+          recovery = (rand() < 0.85) ? "app" : "backup";
+          const p = (recovery === "app") ? params.app : params.bak;
+          result = (rand() < p) ? "success" : "fail";
+          authTime = uniform(4.0, 7.0);
+        }
+      } else {
+        otp = "n/a";
+        authTime = uniform(0.6, 1.2);
+        result = "fail";
+      }
+
+      const falseRejection = isLegit && result === "fail";
+      const falseAcceptance = (!isLegit) && result === "success";
+
+      logs.push({
+        attempt: i,
+        type: isLegit ? "legit" : "unauthorized",
+        password: passwordOk ? "success" : "failed",
+        otp,
+        recovery,
+        auth_time_s: +authTime.toFixed(2),
+        result,
+        false_rejection: falseRejection,
+        false_acceptance: falseAcceptance
+      });
+    }
+
+    return logs;
+  }
+
+  function computeMetrics(logs){
+    const n = logs.length;
+    const success = logs.filter(x=>x.result==="success").length;
+    const fr = logs.filter(x=>x.false_rejection).length;
+    const fa = logs.filter(x=>x.false_acceptance).length;
+
+    const avgTime = logs.reduce((a,x)=>a+x.auth_time_s,0)/n;
+
+    const recLogs = logs.filter(x=>x.recovery!=="none" && x.otp!=="n/a");
+    const recAtt = recLogs.length;
+    const recSuc = recLogs.filter(x=>x.result==="success").length;
+    const recEff = recAtt ? (recSuc/recAtt) : 0;
+
+    const otpCounts = { success:0, timeout:0, failed:0, invalid:0, "n/a":0 };
+    logs.forEach(x=>{ otpCounts[x.otp] = (otpCounts[x.otp]||0) + 1; });
+
+    const resCounts = { success: success, fail: n-success };
+
+    return { n, successRate: success/n, fr, fa, avgTime, recAtt, recEff, otpCounts, resCounts };
+  }
+
+  function setText(id, text){ $(id).textContent = text; }
+
+  function drawBar(canvasId, items, labelsOrder){
+    const c = $(canvasId);
+    const ctx = c.getContext("2d");
+    const W = c.width, H = c.height;
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle = "#0f1623";
+    ctx.fillRect(0,0,W,H);
+
+    const padding = 40;
+    const chartW = W - padding*2;
+    const chartH = H - padding*2;
+
+    const labels = labelsOrder ?? Object.keys(items);
+    const values = labels.map(k=>items[k] ?? 0);
+    const maxV = Math.max(1, ...values);
+
+    ctx.strokeStyle = "#223149";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padding, padding);
+    ctx.lineTo(padding, H-padding);
+    ctx.lineTo(W-padding, H-padding);
+    ctx.stroke();
+
+    const barW = chartW / labels.length * 0.65;
+    const gap = chartW / labels.length * 0.35;
+
+    labels.forEach((label, idx)=>{
+      const v = values[idx];
+      const x = padding + idx*(barW+gap) + gap/2;
+      const h = (v/maxV)*chartH;
+      const y = (H-padding) - h;
+
+      let fill = "#bcd1ff";
+      if (label === "success") fill = "#22c55e";
+      if (label === "fail" || label === "failed") fill = "#ef4444";
+      if (label === "timeout" || label === "invalid") fill = "#f59e0b";
+      if (label === "n/a") fill = "#9fb0c3";
+
+      ctx.fillStyle = fill;
+      ctx.fillRect(x, y, barW, h);
+
+      ctx.fillStyle = "#9fb0c3";
+      ctx.font = "12px system-ui";
+      ctx.textAlign = "center";
+      ctx.fillText(label, x + barW/2, H - padding + 18);
+
+      ctx.fillStyle = "#eaf1ff";
+      ctx.fillText(String(v), x + barW/2, y - 8);
+    });
+  }
+
+  function renderLogs(logs){
+    const tbody = $("logBody");
+    tbody.innerHTML = "";
+    const show = logs.slice(0, 30);
+
+    for (const x of show){
+      const tr = document.createElement("tr");
+
+      const tag = (txt, cls) => `<span class="tag ${cls}">${txt}</span>`;
+      const otpTag =
+        x.otp==="success" ? tag("success","ok") :
+        x.otp==="timeout" ? tag("timeout","warn") :
+        x.otp==="invalid" ? tag("invalid","warn") :
+        x.otp==="failed" ? tag("failed","bad") :
+        tag("n/a","");
+
+      const resTag = x.result==="success" ? tag("success","ok") : tag("fail","bad");
+
+      tr.innerHTML = `
+        <td>${x.attempt}</td>
+        <td>${x.type}</td>
+        <td>${x.password==="success" ? tag("success","ok") : tag("failed","bad")}</td>
+        <td>${otpTag}</td>
+        <td>${x.recovery==="none" ? "—" : x.recovery}</td>
+        <td>${x.auth_time_s.toFixed(2)} s</td>
+        <td>${resTag}</td>
+      `;
+      tbody.appendChild(tr);
+    }
+  }
+
+  function toCSV(logs){
+    const headers = Object.keys(logs[0] ?? {});
+    const esc = (v)=> `"${String(v).replaceAll('"','""')}"`;
+    const rows = logs.map(obj => headers.map(h=>esc(obj[h])).join(","));
+    return headers.join(",") + "\n" + rows.join("\n");
+  }
+
+  function download(filename, text){
+    const blob = new Blob([text], {type:"text/csv;charset=utf-8;"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  let lastLogs = [];
+
+  $("runBtn").addEventListener("click", () => {
+    const params = {
+      attempts: +$("attempts").value,
+      legit: +$("legit").value,
+      delay: +$("delay").value,
+      fail: +$("fail").value,
+      inv: +$("inv").value,
+      app: +$("app").value,
+      bak: +$("bak").value
+    };
+
+    lastLogs = simulate(params);
+    const m = computeMetrics(lastLogs);
+
+    setText("kpiSuccess", (m.successRate*100).toFixed(2) + "%");
+    setText("kpiFR", String(m.fr));
+    setText("kpiFA", String(m.fa));
+    setText("kpiTime", m.avgTime.toFixed(2) + " s");
+    setText("kpiAttempts", m.n + " attempts");
+    setText("kpiRec", (m.recEff*100).toFixed(2) + "%");
+    setText("kpiRecAtt", m.recAtt + " recovery attempts");
+
+    drawBar("otpChart", m.otpCounts, ["success","timeout","invalid","failed","n/a"]);
+    drawBar("resChart", m.resCounts, ["success","fail"]);
+    renderLogs(lastLogs);
+  });
+
+  $("exportBtn").addEventListener("click", () => {
+    if (!lastLogs.length) return alert("Run the test first.");
+    download("mfa_reliability_logs.csv", toCSV(lastLogs));
+  });
+
+  $("runBtn").click();
+</script>
+</body>
+</html>
